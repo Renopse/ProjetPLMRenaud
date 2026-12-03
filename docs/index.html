@@ -95,6 +95,11 @@ aside h2{font-size:16px}
 #chatlog{max-height:180px;overflow:auto;font-size:13px}
 #chat .row input{flex:1;min-width:0}
 #others{margin-top:14px}
+#objchoice{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px}
+#objchoice fieldset{border:1px solid var(--line);border-radius:12px;background:linear-gradient(var(--fam),var(--fam)) top/100% 6px no-repeat,#fff;padding:8px 10px}
+#objchoice legend{font-weight:800;font-size:14px;padding:0 4px}
+#objchoice label{display:flex;gap:6px;align-items:flex-start;font-size:13.5px;padding:3px 0;cursor:pointer}
+#objchoice .new{font-style:normal;font-size:11px;font-weight:800;color:#fff;background:#b5781c;border-radius:8px;padding:0 6px}
 #heart{position:fixed;top:4px;right:8px;z-index:30;color:#d9534f;font-size:16px;line-height:1;pointer-events:none}
 .stats{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 8px}
 .st{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
@@ -143,6 +148,12 @@ dialog::backdrop{background:rgba(40,30,20,.45)}
     <div class="box"><h2>Rejoindre une partie</h2><p>Collez le code reçu (5 caractères), ou ouvrez directement le lien d’invitation.</p>
       <div class="row"><input id="joincode" maxlength="5" placeholder="CODE" style="width:110px;text-transform:uppercase"><button class="primary" id="join">Rejoindre</button></div></div>
   </div>
+  <div id="objbox" class="box" style="margin-top:20px">
+    <h2>Objectifs de la partie</h2>
+    <p>Cochez les types d’objectifs à essayer. Les 125 faces objectif sont réparties à parts égales entre les types cochés (et entre leurs variantes : items, terrains). Les faces paysage ne changent pas.</p>
+    <div class="row"><button id="objall">Tous les objectifs du tableau</button><button id="objnone">Tout décocher</button><b id="objcount"></b></div>
+    <div id="objchoice"></div>
+  </div>
   <div id="lobbyhost" class="box" hidden style="margin-top:20px">
     <h2>Partie en ligne · code <span id="code"></span></h2>
     <p id="netstate"></p>
@@ -153,7 +164,7 @@ dialog::backdrop{background:rgba(40,30,20,.45)}
     <button class="primary" id="start">Lancer la partie</button>
   </div>
   <div id="lobbyjoin" class="box" hidden style="margin-top:20px">
-    <h2>Rejoindre la partie</h2><p id="joinstate"></p><ul class="plain" id="joinlist"></ul>
+    <h2>Rejoindre la partie</h2><p id="joinstate"></p><ul class="plain" id="joinlist"></ul><div id="jointypes" style="font-size:13px"></div>
   </div>
   <p style="text-align:center;margin-top:24px"><button id="rulesbtn">Lire la règle</button> <button id="notesbtn">💬 Instructions pour Claude</button></p>
 </div>
@@ -263,6 +274,16 @@ dialog::backdrop{background:rgba(40,30,20,.45)}
 <h2>Tours de jeu suivants et fin de la partie.</h2>
 <p>Pour le tour suivant, le deuxième joueur devient premier joueur. (Vous pouvez utiliser le positionnement des piles en diagonale pour savoir qui est le premier joueur).</p>
 <p>À la fin des 8 piles, la partie se termine et le décompte des points a lieu : chaque Vallée compte alors 17 tuiles (plus les éventuelles tuiles bonus). Chaque joueur marque les points de sa Vallée. Le joueur avec le plus de points gagne la partie. En cas d’égalité, la victoire est partagée.</p>
+<h2>Objectifs à l’essai (version en ligne)</h2><p>Au lancement d’une partie, l’hôte choisit les types d’objectifs. Les 125 faces objectif sont alors réparties à parts égales entre les types choisis.</p>
+<p>« +5 par tuile entourée » : 5 points par tuile paysage qui a ses 6 voisines dans la Vallée.</p>
+<p>« +3 par objectif posé » : 3 points par tuile objectif posée sous la Vallée, celle-ci comprise.</p>
+<p>« +10 si autant de rivières que de chemins » : 10 points si la Vallée a autant de tuiles avec rivière que de tuiles avec chemin.</p>
+<p>« +1 par item en Montagne » : 1 point par item posé sur une tuile Montagne (de même pour chaque terrain).</p>
+<p>« Grand voyage » : 8 points si la plus longue rivière passe par au moins une tuile de chacun des 4 terrains.</p>
+<p>« +10 si 20 tuiles ou plus » : 10 points si la Vallée compte au moins 20 tuiles, objectifs compris.</p>
+<p>« +5 par tuile Forêt avec chemin » : 5 points par tuile Forêt traversée par un chemin (de même pour chaque terrain).</p>
+<p>« +5 par tuile Forêt avec rivière » : 5 points par tuile Forêt traversée par une rivière (de même pour chaque terrain).</p>
+<p>« +20 si tous les items et tous les terrains » : 20 points si la Vallée contient les 5 items et au moins une tuile de chacun des 4 terrains.</p>
 <h2>Dans cette version en ligne</h2><p>Les placements sont définitifs dès que vous cliquez sur « Poser ici ». La 3ᵉ tuile de votre main est défaussée automatiquement. Les tuiles bonus sont piochées automatiquement. Les points sont calculés en direct sous chaque Vallée. Quand un bot vient de jouer dans une Vallée que vous partagez avec lui, vous pouvez annuler son coup en cliquant sur sa tuile (↶) : il attendra que vous ayez joué dans cette Vallée pour rejouer.</p></dialog>
 <dialog id="notes"><form method="dialog" style="text-align:right"><button>Fermer</button></form>
 <h2>💬 Instructions pour Claude</h2>
@@ -291,10 +312,75 @@ const FAMILY = {
   itemterr: 'surtuile', double: 'surtuile', four: 'surtuile',
   group3: 'terrain', motif: 'terrain', noterr: 'terrain',
   bridge: 'chemin', longpath: 'chemin', longriver: 'chemin', empty: 'chemin',
-  ten: 'defi', sixsix: 'defi'
+  ten: 'defi', sixsix: 'defi',
+  surround: 'terrain', perobj: 'divers', balance: 'chemin', territems: 'surtuile', voyage: 'chemin',
+  big: 'divers', pathterr: 'chemin', riverterr: 'chemin', allall: 'defi'
 };
-const FAMCOL = { items: '#f8d5c2', surtuile: '#e2d9f1', terrain: '#d5eac6', chemin: '#cfe4f3', defi: '#f5df98' };
-const FAMNAME = { items: 'Items', surtuile: 'Items sur les tuiles', terrain: 'Terrains', chemin: 'Chemins et rivières', defi: 'Grands défis' };
+// faces objectif de la partie (choisies au lancement) ; sinon, celles de la planche
+let OBJMAP = null;
+function objOf(id) { return (OBJMAP && OBJMAP[id]) || TILES[id].o; }
+const IK = 'CPTRK', TK = 'FPML';
+const PAIRS6 = [['F', 'P'], ['F', 'M'], ['F', 'L'], ['P', 'M'], ['P', 'L'], ['M', 'L']];
+const one = k => () => [{ k }];
+// catalogue des types d'objectifs proposés au lancement (ordre = tableau des auteurs)
+const OBJTYPES = [
+  { k: 'group3', name: '+4 par groupe de 3 tuiles du même terrain', v: one('group3') },
+  { k: 'noitem', name: '+7 si aucun item d’un type', v: () => [...IK].map(i => ({ k: 'noitem', i })) },
+  { k: 'noterr', name: '+7 si aucune tuile d’un terrain', v: () => [...TK].map(t => ({ k: 'noterr', t })) },
+  { k: 'empty', name: '+2 par tuile sans rivière ni chemin', v: one('empty') },
+  { k: 'bridge', name: '+4 par pont', v: one('bridge') },
+  { k: 'longpath', name: '+3 par tuile du plus long chemin', v: one('longpath') },
+  { k: 'longriver', name: '+3 par tuile de la plus longue rivière', v: one('longriver') },
+  { k: 'ten', name: '+25 si au moins 10 fois le même item', v: () => [...IK].map(i => ({ k: 'ten', i })) },
+  { k: 'sixsix', name: '+25 si 6 fois un item et 6 tuiles d’un terrain', v: () => [...IK].flatMap(i => [...TK].map(t => ({ k: 'sixsix', i, t }))) },
+  { k: 'motif', name: '+10 motif de 4 tuiles (une seule fois)', v: () => PAIRS6.map(([a, b]) => ({ k: 'motif', a, b })) },
+  { k: 'six', name: '+12 si au moins 6 fois le même item', v: () => [...IK].map(i => ({ k: 'six', i })) },
+  { k: 'itemterr', name: '+4 par item sur un terrain', v: () => [...IK].flatMap(i => [...TK].map(t => ({ k: 'itemterr', i, t }))) },
+  { k: 'double', name: '+4 par tuile avec 2 fois le même item', v: one('double') },
+  { k: 'four', name: '+3 par tuile avec 4 items ou plus', v: one('four') },
+  { k: 'surround', name: '+5 par tuile entourée de ses 6 voisines', v: one('surround'), nouveau: true },
+  { k: 'perobj', name: '+3 par objectif posé', v: one('perobj'), nouveau: true },
+  { k: 'balance', name: '+10 si autant de rivières que de chemins', v: one('balance'), nouveau: true },
+  { k: 'territems', name: '+1 par item sur un terrain (tous items)', v: () => [...TK].map(t => ({ k: 'territems', t })), nouveau: true },
+  { k: 'voyage', name: 'Grand voyage : +8 si la plus longue rivière traverse les 4 terrains', v: one('voyage'), nouveau: true },
+  { k: 'big', name: '+10 si 20 tuiles ou plus (objectifs compris)', v: one('big'), nouveau: true },
+  { k: 'pathterr', name: '+5 par tuile d’un terrain traversée par un chemin', v: () => [...TK].map(t => ({ k: 'pathterr', t })), nouveau: true },
+  { k: 'riverterr', name: '+5 par tuile d’un terrain traversée par une rivière', v: () => [...TK].map(t => ({ k: 'riverterr', t })), nouveau: true },
+  { k: 'allall', name: '+20 si la Vallée a les 5 items et les 4 terrains', v: one('allall'), nouveau: true },
+  { k: 'item1', name: '+1 par item (objectif de la planche, absent du tableau)', v: () => [...IK].map(i => ({ k: 'item1', i })), extra: true }
+];
+const DEFAULT_TYPES = OBJTYPES.filter(t => !t.extra).map(t => t.k);
+// répartit les 125 faces objectif aussi également que possible : entre les types choisis,
+// entre les variantes de chaque type (items, terrains), et sur les 4 terrains du dos des tuiles
+function buildObjMap(keys, rnd = Math.random) {
+  keys = OBJTYPES.map(t => t.k).filter(k => keys.includes(k));
+  if (!keys.length) keys = DEFAULT_TYPES.slice();
+  const n = TILES.length, base = Math.floor(n / keys.length), rem = n % keys.length;
+  const counts = {}; shuffle(keys.slice(), rnd).forEach((k, i) => counts[k] = base + (i < rem ? 1 : 0));
+  const useI = {}, useT = {}, inst = [];
+  const g = (m, x) => (x ? m[x] || 0 : 0);
+  for (const k of keys) {
+    const vars = OBJTYPES.find(t => t.k === k).v(), used = vars.map(() => 0);
+    for (let c = 0; c < counts[k]; c++) {
+      let best = -1, bs = Infinity;
+      for (const i of shuffle(vars.map((_, i) => i), rnd)) {
+        const o = vars[i], sc = used[i] * 1000 + g(useI, o.i) + g(useT, o.t) + g(useT, o.a) + g(useT, o.b);
+        if (sc < bs) { bs = sc; best = i; }
+      }
+      used[best]++; const o = vars[best];
+      for (const [m, x] of [[useI, o.i], [useT, o.t], [useT, o.a], [useT, o.b]]) if (x) m[x] = (m[x] || 0) + 1;
+      inst.push({ ...o });
+    }
+  }
+  const byT = { F: [], P: [], M: [], L: [] }; TILES.forEach((T, id) => byT[T.t].push(id));
+  for (const t in byT) shuffle(byT[t], rnd);
+  const order = []; let tk = shuffle([...TK], rnd);
+  while (order.length < n) for (const t of tk) if (byT[t].length) order.push(byT[t].pop());
+  const map = []; inst.forEach((o, i) => map[order[i]] = o);
+  return map;
+}
+const FAMCOL = { items: '#f8d5c2', surtuile: '#e2d9f1', terrain: '#d5eac6', chemin: '#cfe4f3', defi: '#f5df98', divers: '#f2d6e2' };
+const FAMNAME = { items: 'Items', surtuile: 'Items sur les tuiles', terrain: 'Terrains', chemin: 'Chemins et rivières', defi: 'Grands défis', divers: 'Divers' };
 function aucun(i) { return (ITEMS[i].g === 'm' ? 'aucun ' : 'aucune ') + ITEMS[i].n; }
 function objInfo(o) {
   const I = o.i && ITEMS[o.i], T = o.t && TERR[o.t];
@@ -314,6 +400,15 @@ function objInfo(o) {
     case 'longriver': return { pts: '+3', icon: '≈', txt: 'par tuile de la plus longue rivière' };
     case 'group3': return { pts: '+4', icon: '3× ⬢', txt: 'par groupe de 3 tuiles du même terrain' };
     case 'motif': return { pts: '+10', icon: '⬢⬢⬢⬢', motif: [o.a, o.b], txt: 'si la Vallée a le motif 2 ' + TERR[o.a].np + ' + 2 ' + TERR[o.b].np };
+    case 'surround': return { pts: '+5', icon: '⬢✱', txt: 'par tuile entourée de ses 6 voisines' };
+    case 'perobj': return { pts: '+3', icon: '★', txt: 'par objectif posé dans la Vallée (celui-ci compris)' };
+    case 'balance': return { pts: '+10', icon: '≈ = 〰', txt: 'si autant de tuiles avec rivière que de tuiles avec chemin' };
+    case 'territems': return { pts: '+1', icon: '●●● / ⬢', iconCol: T.c, txt: 'par item sur une tuile ' + T.n };
+    case 'voyage': return { pts: '+8', icon: '≈ ⬢⬢⬢⬢', txt: 'Grand voyage : si la plus longue rivière traverse les 4 terrains' };
+    case 'big': return { pts: '+10', icon: '20 ⬢', txt: 'si la Vallée compte 20 tuiles ou plus (objectifs compris)' };
+    case 'pathterr': return { pts: '+5', icon: '〰 / ⬢', iconCol: T.c, txt: 'par tuile ' + T.n + ' traversée par un chemin' };
+    case 'riverterr': return { pts: '+5', icon: '≈ / ⬢', iconCol: T.c, txt: 'par tuile ' + T.n + ' traversée par une rivière' };
+    case 'allall': return { pts: '+20', icon: '🍄🍎🎃🐝💎', txt: 'si la Vallée a les 5 items et les 4 terrains' };
   }
 }
 function objLabel(o) { const x = objInfo(o); return x.pts + ' ' + x.txt; }
@@ -342,13 +437,14 @@ function terrainComponents(v) {
   return comps;
 }
 // plus long réseau (chemin 'p' ou rivière 'r') : nombre de tuiles d'un seul tenant
-function longestNetwork(v, f) {
+function longestNetwork(v, f) { return networks(v, f).reduce((m, c) => Math.max(m, c.size), 0); }
+function networks(v, f) {
   const nodes = [];  // {k, si, edges}
   const byCell = {};
   for (const c of cellsOf(v)) {
     rotEdges(c.T[f], c.rot).forEach((s, si) => { const n = { k: c.k, q: c.q, r: c.r, e: s.filter(e => e >= 0), i: nodes.length }; nodes.push(n); (byCell[c.k] = byCell[c.k] || []).push(n); });
   }
-  const seen = new Set(); let best = 0;
+  const seen = new Set(), comps = [];
   for (const n0 of nodes) {
     if (seen.has(n0.i)) continue;
     const st = [n0], cells = new Set(); seen.add(n0.i);
@@ -359,9 +455,14 @@ function longestNetwork(v, f) {
         for (const m of (byCell[nk] || [])) if (!seen.has(m.i) && m.e.includes((e + 3) % 6)) { seen.add(m.i); st.push(m); }
       }
     }
-    best = Math.max(best, cells.size);
+    comps.push(cells);
   }
-  return best;
+  return comps;
+}
+function voyageTerrains(v) {  // nb max de terrains traversés par une plus longue rivière
+  const cs = networks(v, 'r'); if (!cs.length) return 0;
+  const L = Math.max(...cs.map(c => c.size));
+  return Math.max(...cs.filter(c => c.size === L).map(c => new Set([...c].map(k => TILES[v.cells[k].id].t)).size));
 }
 function hasMotif(v, a, b) {
   const terr = k => v.cells[k] ? TILES[v.cells[k].id].t : null;
@@ -407,6 +508,15 @@ function scoreObjective(o, v, st) {
     case 'motif': return hasMotif(v, o.a, o.b) ? 10 : 0;
     case 'longpath': return 3 * longestNetwork(v, 'p');
     case 'longriver': return 3 * longestNetwork(v, 'r');
+    case 'surround': return 5 * cs.filter(c => neigh(c.q, c.r).every(([a, b]) => v.cells[key(a, b)])).length;
+    case 'perobj': return 3 * v.objs.length;
+    case 'balance': return cs.filter(c => c.T.r.length).length === cs.filter(c => c.T.p.length).length ? 10 : 0;
+    case 'territems': return cs.filter(c => c.T.t === o.t).reduce((s, c) => s + c.T.i.length, 0);
+    case 'voyage': return voyageTerrains(v) === 4 ? 8 : 0;
+    case 'big': return cs.length + v.objs.length >= 20 ? 10 : 0;
+    case 'pathterr': return 5 * cs.filter(c => c.T.t === o.t && c.T.p.length).length;
+    case 'riverterr': return 5 * cs.filter(c => c.T.t === o.t && c.T.r.length).length;
+    case 'allall': return Object.values(items).every(x => x > 0) && Object.values(terr).every(x => x > 0) ? 20 : 0;
   }
   return 0;
 }
@@ -420,7 +530,7 @@ function scoreValley(v, S, vi) {
     if (S.longest.p.v === vi) base.push({ label: 'Bonus du plus long chemin (5 tuiles ou plus)', fam: 'defi', base: true, pts: 5 });
     if (S.longest.r.v === vi) base.push({ label: 'Bonus de la plus longue rivière (5 tuiles ou plus)', fam: 'defi', base: true, pts: 5 });
   }
-  const det = v.objs.map(id => ({ id, label: objLabel(TILES[id].o), fam: FAMILY[TILES[id].o.k], pts: scoreObjective(TILES[id].o, v, st) }));
+  const det = v.objs.map(id => ({ id, label: objLabel(objOf(id)), fam: FAMILY[objOf(id).k], pts: scoreObjective(objOf(id), v, st) }));
   const all = base.concat(det);
   return { total: all.reduce((s, d) => s + d.pts, 0), det: all, objs: det, lp, lr, st };
 }
@@ -435,6 +545,10 @@ function objStatus(o, v, st) {
     case 'noitem': return it ? { fail: true, prog: it + ' présent' + (it > 1 ? 's' : '') } : { ok: true, prog: 'aucun pour l’instant' };
     case 'noterr': return te ? { fail: true, prog: te + ' tuile' + (te > 1 ? 's' : '') } : { ok: true, prog: 'aucune pour l’instant' };
     case 'motif': return hasMotif(v, o.a, o.b) ? { ok: true, prog: 'motif réalisé' } : { prog: 'à réaliser' };
+    case 'balance': { const r = st.cs.filter(c => c.T.r.length).length, p = st.cs.filter(c => c.T.p.length).length; return { ok: r === p, prog: r + ' rivière' + (r > 1 ? 's' : '') + ' · ' + p + ' chemin' + (p > 1 ? 's' : '') }; }
+    case 'voyage': { const n = voyageTerrains(v); return { ok: n === 4, prog: n + '/4 terrains' }; }
+    case 'big': { const n = st.cs.length + v.objs.length; return { ok: n >= 20, prog: Math.min(n, 20) + '/20 tuiles' }; }
+    case 'allall': { const a = Object.values(st.items).filter(x => x).length, b = Object.values(st.terr).filter(x => x).length; return { ok: a === 5 && b === 4, prog: 'items ' + a + '/5 · terrains ' + b + '/4' }; }
   }
   const pts = scoreObjective(o, v, st);
   return { ok: pts > 0, linear: true, prog: '' };
@@ -465,11 +579,13 @@ function updateLongest(S, vi) {
 function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------- état de partie
-function newGame(players) {
+function newGame(players, opts = {}) {
   const n = players.length, duo = n === 2;
-  const S = { phase: 'play', duo, players: players.map(p => ({ name: p.name, bot: !!p.bot, strat: p.strat || 'normal' })),
+  const objTypes = opts.objTypes && opts.objTypes.length ? opts.objTypes : null;
+  OBJMAP = objTypes ? buildObjMap(objTypes) : null;
+  const S = { phase: 'play', duo, players: players.map(p => ({ name: p.name, bot: !!p.bot, strat: p.strat || 'expert' })),
               deck: shuffle([...Array(TILES.length).keys()]), discard: [], turn: 1, log: [], valleys: [], hands: [], need: [], bonus: [], done: [],
-              longest: { p: { v: null, len: 0 }, r: { v: null, len: 0 } }, undo: {}, hold: {}, doneDiscard: [] };
+              longest: { p: { v: null, len: 0 }, r: { v: null, len: 0 } }, undo: {}, hold: {}, doneDiscard: [], objMap: OBJMAP, objTypes };
   const nv = n;
   for (let i = 0; i < nv; i++) {
     const id = draw(S);
@@ -592,7 +708,7 @@ function applyAction(S, a) {
     logm(S, who + ' pose ' + (bonus ? 'la tuile bonus ' : 'une tuile ') + TERR[t].n + ' dans la ' + vname + '.');
   } else {
     v.objs.push(a.tile); (v.objTurn = v.objTurn || {})[a.tile] = S.turn; v.objBy = v.objBy || {}; v.objBy[a.tile] = a.p; v.lastBy = a.p; v.lastKind = 'O'; v.lastObj = a.tile;
-    logm(S, who + ' pose l’objectif « ' + objLabel(TILES[a.tile].o) + ' » dans la ' + vname + '.');
+    logm(S, who + ' pose l’objectif « ' + objLabel(objOf(a.tile)) + ' » dans la ' + vname + '.');
   }
   // mise à jour
   if (bonus) S.bonus[a.p].shift();
@@ -648,8 +764,114 @@ const STRATS = {
   objectifs:  { objMul: 1.5, objAdd: 2,  grp: 1,   bonus: 1,   net: 1 },
   groupes:    { objMul: 1,   objAdd: 0,  grp: 2.2, bonus: 1.8, net: 0.6 },
   chemins:    { objMul: 1,   objAdd: 0,  grp: 0.5, bonus: 0.7, net: 3 },
-  hasard:     { random: true }
+  hasard:     { random: true },
+  expert:     { expert: true }
 };
+// ---------- bot « expert » : valeur espérée de chaque objectif en fin de partie
+const XP = { itemRate: 0.45, terrRate: 0.33, pL: 0.72, base: 1.2, itemTile: 0.35, avoid: 0.85, objPen: 0.3, net: 0.5, grp: 1.0 };
+function poisAtLeast(k, lam) { if (k <= 0) return 1; let p = Math.exp(-lam), c = p; for (let i = 1; i < k; i++) { p *= lam / i; c += p; } return Math.max(0, 1 - c); }
+// gain moyen par future tuile paysage, pour les objectifs « par tuile »
+const GAIN = { item1: 0.45, itemterr: 0.6, double: 0.8, four: 0.36, empty: 0.8, bridge: 0.35, longpath: 1.2, longriver: 0.9, group3: 1.0,
+  surround: 1.6, perobj: 0, territems: 0.45, pathterr: 0.65, riverterr: 0.5 };
+function evObj(o, v, st, r) {
+  // r = nombre de poses encore à venir dans cette Vallée (paysage ou objectif)
+  const L = r * XP.pL, it = o.i ? st.items[o.i] : 0, te = o.t ? st.terr[o.t] : 0;
+  const now = scoreObjective(o, v, st);
+  switch (o.k) {
+    case 'six': return 12 * poisAtLeast(6 - it, XP.itemRate * L);
+    case 'ten': return 25 * poisAtLeast(10 - it, XP.itemRate * L);
+    case 'sixsix': return 25 * poisAtLeast(6 - it, XP.itemRate * L) * poisAtLeast(6 - te, XP.terrRate * L);
+    case 'noitem': return it ? 0 : 7 * Math.pow(1 - 0.34 * (1 - XP.avoid), L);
+    case 'noterr': return te ? 0 : 7 * Math.pow(1 - 0.25 * (1 - XP.avoid), L);
+    case 'motif': {
+      if (now) return 10;
+      if (!st.terr[o.a] || !st.terr[o.b]) return 10 * 0.12 * Math.min(1, L / 4);
+      // une paire voisine a-b existe-t-elle ?
+      const adj = st.cs.some(c => (c.T.t === o.a || c.T.t === o.b) && neigh(c.q, c.r).some(([a, b]) => { const n = v.cells[key(a, b)]; return n && TILES[n.id].t === (c.T.t === o.a ? o.b : o.a); }));
+      return 10 * Math.min(0.85, (adj ? 0.25 : 0.12) * L / 2);
+    }
+    case 'voyage': { if (now) return 8; const n = voyageTerrains(v); return 8 * Math.min(0.9, [0.05, 0.1, 0.2, 0.45][n] * Math.min(1, L / 3)); }
+    case 'balance': { const nr = st.cs.filter(c => c.T.r.length).length, np = st.cs.filter(c => c.T.p.length).length, d = Math.abs(nr - np);
+      return r === 0 ? (d ? 0 : 10) : 10 * Math.max(0, (d === 0 ? 0.7 : 0.6 - 0.12 * d)) * (d <= L ? 1 : 0); }
+    case 'big': { const need = 20 - (st.cs.length + v.objs.length) - r; return 10 * poisAtLeast(need, 0.25 * r / 2); }
+    case 'allall': { if (now) return 20; let p = 1;
+      for (const i of IK) if (!st.items[i]) p *= 1 - Math.exp(-XP.itemRate * 0.7 * L);
+      for (const t of TK) if (!st.terr[t]) p *= 1 - Math.exp(-XP.terrRate * 0.7 * L);
+      return 20 * p; }
+    case 'perobj': return now + 3 * 0.25 * r;
+    default: return now + (GAIN[o.k] || 0) * L;
+  }
+}
+function futurePlacements(S, vi) {
+  const tl = TURNS - S.turn;
+  if (S.duo) return 2 * tl + (S.seq ? S.seq.slice(S.seqi + 1).filter(p => p === S.valleys[vi].owners[0]).length : 0);
+  return 2 * tl + S.valleys[vi].owners.filter(o => S.need[o] && S.need[o].includes(vi)).length;
+}
+function evValley(S, vi, v, r) {
+  const st = valleyStats(v);
+  let tot = 0;
+  for (const id of v.objs) tot += evObj(objOf(id), v, st, r);
+  // points de base + bonus du plus long chemin / de la plus longue rivière
+  for (const f of ['p', 'r']) {
+    const len = longestNetwork(v, f); tot += len;
+    const Lg = S.longest[f];
+    if (Lg.v === vi || (len >= 5 && len > (Lg.v == null ? 4 : Lg.len))) tot += 5;
+  }
+  // potentiel tenant compte des objectifs présents
+  const ks = v.objs.map(id => objOf(id).k);
+  const netW = XP.net * (1 + ks.filter(k => k === 'longpath' || k === 'longriver' || k === 'voyage').length);
+  const grpW = XP.grp * (1 + 0.6 * ks.filter(k => k === 'group3' || k === 'motif').length);
+  for (const c of st.cs) for (const f of ['p', 'r']) for (const sg of rotEdges(c.T[f], c.rot)) for (const e of sg) {
+    if (e < 0) continue;
+    const [dq, dr] = DIRS[e], o = v.cells[key(c.q + dq, c.r + dr)];
+    if (o) tot += (rotEdges(TILES[o.id][f], o.rot).some(s2 => s2.includes((e + 3) % 6)) ? 1 : -0.3) * netW * 0.5;
+  }
+  for (const comp of terrainComponents(v)) { const n = comp.cells.length; tot += (n % 3 === 2 ? 0.9 : n % 3 === 1 && n > 1 ? 0.3 : 0) * grpW; }
+  if (ks.includes('surround')) tot += 1.2 * ks.filter(k => k === 'surround').length * st.cs.filter(c => neigh(c.q, c.r).filter(([a, b]) => v.cells[key(a, b)]).length === 5).length;
+  return tot;
+}
+function expertOptions(S, p, vi, id, landscapeOnly) {
+  const v = S.valleys[vi], r = Math.max(0, futurePlacements(S, vi) - 1);
+  const base = evValley(S, vi, v, r);
+  let best = null;
+  for (const o of landscapeOptions(v, id)) {
+    const k = key(o.q, o.r);
+    v.cells[k] = { id, rot: o.rot };
+    let val = evValley(S, vi, v, r) - base + XP.base + TILES[id].i.length * XP.itemTile;
+    if (bonusTrigger(v, k)) val += 5 + 0.4 * (TURNS - S.turn);
+    delete v.cells[k];
+    val += Math.random() * 0.02;
+    if (!best || val > best.val) best = { val, side: 'L', ...o };
+  }
+  if (!landscapeOnly) {
+    v.objs.push(id);
+    let val = evValley(S, vi, v, r) - base;
+    v.objs.pop();
+    // ne pas étouffer la Vallée sous les objectifs
+    const nO = v.objs.length, nL = Object.keys(v.cells).length + r * XP.pL;
+    val -= Math.max(0, nO + 1 - nL / 3.2) * XP.objPen;
+    if (val > best.val) best = { val, side: 'O' };
+  }
+  return best;
+}
+function expertMove(S, p, td) {
+  if (td.kind === 'bonus') return { p, tile: td.tile, valley: td.valley, ...expertOptions(S, p, td.valley, td.tile, true) };
+  const tab = {};
+  for (const id of td.tiles) for (const vi of td.valleys) tab[id + ':' + vi] = expertOptions(S, p, vi, id, false);
+  let best = null;
+  if (!S.duo && td.valleys.length === 2) {
+    // choix conjoint : une tuile pour chaque Vallée, la 3e est défaussée
+    const [v1, v2] = td.valleys;
+    for (const a of td.tiles) for (const b of td.tiles) {
+      if (a === b) continue;
+      const x = tab[a + ':' + v1], y = tab[b + ':' + v2], sum = x.val + y.val;
+      if (!best || sum > best.sum) best = { sum, first: x.val >= y.val ? { ...x, tile: a, valley: v1 } : { ...y, tile: b, valley: v2 } };
+    }
+    return { p, ...best.first };
+  }
+  for (const id of td.tiles) for (const vi of td.valleys) { const b = tab[id + ':' + vi]; if (!best || b.val > best.val) best = { ...b, tile: id, valley: vi }; }
+  return { p, ...best };
+}
 const stratOf = (S, p) => STRATS[(S.players[p] && S.players[p].strat) || 'normal'] || STRATS.normal;
 function landscapeOptions(v, id) {
   const out = [];
@@ -687,6 +909,13 @@ function objEstimate(o, v, turnsLeft) {
     case 'noitem': return now ? 7 * (0.35 + 0.65 * (1 - turnsLeft / TURNS)) : 0;
     case 'noterr': return now ? 7 * (0.35 + 0.65 * (1 - turnsLeft / TURNS)) : 0;
     case 'motif': return now ? 10 : (st.terr[o.a] && st.terr[o.b] ? 10 * 0.35 * (turnsLeft / TURNS) + 1 : 0.5);
+    case 'surround': return Math.max(now, 5 * 0.12 * (n + 2 * turnsLeft));
+    case 'perobj': return 3 * (v.objs.length + 1 + 0.5 * turnsLeft);
+    case 'balance': { const r = st.cs.filter(c => c.T.r.length).length, p = st.cs.filter(c => c.T.p.length).length; return 10 * (turnsLeft === 0 ? (r === p ? 1 : 0) : Math.abs(r - p) <= 1 ? 0.6 : 0.3); }
+    case 'voyage': return now ? 8 : 8 * 0.5 * voyageTerrains(v) / 4 * (turnsLeft > 0 ? 1 : 0);
+    case 'big': { const tot = n + v.objs.length + 2 * turnsLeft + 1; return 10 * (tot >= 20 ? 0.8 : tot >= 18 ? 0.4 : 0.1); }
+    case 'allall': { if (now) return 20; const miss = Object.values(st.items).filter(x => !x).length + Object.values(st.terr).filter(x => !x).length; return turnsLeft ? 20 * Math.max(0, 0.8 - 0.25 * miss) : 0; }
+    case 'territems': case 'pathterr': case 'riverterr': return Math.max(now, 1) * (0.6 + 0.4 * grow);
     default: return now * (0.6 + 0.4 * grow);
   }
 }
@@ -711,8 +940,8 @@ function bestFor(S, p, vi, id, landscapeOnly) {
   }
   if (!landscapeOnly) {
     const nObj = v.objs.length, nL = Object.keys(v.cells).length;
-    let val = objEstimate(TILES[id].o, v, turnsLeft) * sp.objMul + sp.objAdd - Math.max(0, nObj + 1 - (nL + 2 * turnsLeft) / 4) * 3;
-    if (S.turn === TURNS && objEstimate(TILES[id].o, v, 0) === 0) val = -1;
+    let val = objEstimate(objOf(id), v, turnsLeft) * sp.objMul + sp.objAdd - Math.max(0, nObj + 1 - (nL + 2 * turnsLeft) / 4) * 3;
+    if (S.turn === TURNS && objEstimate(objOf(id), v, 0) === 0) val = -1;
     if (val > best.val) best = { val, side: 'O' };
   }
   return best;
@@ -720,6 +949,7 @@ function bestFor(S, p, vi, id, landscapeOnly) {
 function botMove(S, p) {
   const td = todo(S, p);
   if (!td) return null;
+  if (stratOf(S, p).expert) return expertMove(S, p, td);
   if (stratOf(S, p).random) {
     const pick = a => a[Math.floor(Math.random() * a.length)];
     const tile = td.kind === 'bonus' ? td.tile : pick(td.tiles), valley = td.kind === 'bonus' ? td.valley : pick(td.valleys);
@@ -739,7 +969,7 @@ function botMove(S, p) {
   return { p, ...best };
 }
 
-if (typeof module !== 'undefined') module.exports = { STRATS, scoreObjective, valleyStats, objLabel, FAMILY, newGame, applyAction, botMove, todo, scoreValley, TILES, valleysOf, finish, objStatus, longestNetwork };
+if (typeof module !== 'undefined') module.exports = { XP, OBJTYPES, DEFAULT_TYPES, buildObjMap, objOf, setObjMap: m => { OBJMAP = m; }, STRATS, scoreObjective, valleyStats, objLabel, FAMILY, newGame, applyAction, botMove, todo, scoreValley, TILES, valleysOf, finish, objStatus, longestNetwork };
 </script>
 <script>// ===== Sweet Valley — interface, bots et réseau =====
 const $ = s => document.querySelector(s);
@@ -769,7 +999,7 @@ function motifSVG(a, b) {
   return `<svg viewBox="-0.6 -0.95 2.7 1.9" class="motif">${cells.map(([x, y, t]) => `<polygon transform="translate(${x} ${y}) scale(${r})" points="${HEXPTS}" fill="${TERR[t].c}" stroke="#5a4a33" stroke-width="0.08"/>`).join('')}</svg>`;
 }
 function objCard(id, small = false) {
-  const o = TILES[id].o, x = objInfo(o), fam = FAMILY[o.k];
+  const o = objOf(id), x = objInfo(o), fam = FAMILY[o.k];
   let icon = esc(x.icon);
   if (x.iconCol) icon = icon.replace('⬢', `<span style="color:${x.iconCol}">⬢</span>`);
   if (x.motif) icon = motifSVG(...x.motif);
@@ -825,7 +1055,7 @@ function valleyPanel(vi, mine) {
   const interactive = canHere && sel.side === 'L';
   const undoObj = canUndo(vi) && v.lastKind === 'O';
   const objs = sc.objs.map(d => {
-    const o = TILES[d.id].o, stt = objStatus(o, v, sc.st);
+    const o = objOf(d.id), stt = objStatus(o, v, sc.st);
     const cls = stt.fail ? 'fail' : (stt.ok && !stt.linear ? 'ok' : '');
     const undo = undoObj && d.id === v.lastObj ? `<button class="undoobj" data-v="${vi}" title="Annuler cet objectif posé par ${esc(S.players[v.lastBy].name)}">↶ annuler</button>` : '';
     return `<div class="objwrap ${cls}">${cls === 'ok' ? '<span class="check">✓</span>' : cls === 'fail' ? '<span class="check">✗</span>' : ''}${objCard(d.id, true)}<div class="objpts">${d.pts} pt${d.pts > 1 ? 's' : ''}</div>${stt.prog ? `<div class="prog">${esc(stt.prog)}</div>` : ''}${undo}</div>`;
@@ -845,6 +1075,7 @@ function valleyPanel(vi, mine) {
 // ---------- rendu principal
 function render() {
   if (!S) return;
+  OBJMAP = S.objMap || null;
   if (S.phase === 'end') return renderEnd();
   $('#lobby').hidden = true; $('#game').hidden = false; $('#end').hidden = true;
   const td = todo(S, me);
@@ -981,7 +1212,7 @@ function startLocal() {
   const players = [{ name: myName() }];
   const names = ['Bot Myrtille', 'Bot Noisette', 'Bot Sureau', 'Bot Mélisse', 'Bot Ortie'];
   for (let i = 1; i < n; i++) players.push({ name: names[i - 1], bot: true });
-  S = newGame(players); sel = null; changed();
+  S = newGame(players, { objTypes: chosenTypes() }); sel = null; changed();
 }
 function hostOnline() {
   if (typeof Peer === 'undefined') { toast('Le module réseau n’a pas pu se charger (connexion internet ?).'); return; }
@@ -1030,7 +1261,7 @@ function hostChat(who, m) {
   for (const c of net.conns) if (c.open) c.send(msg);
 }
 function broadcastLobby() {
-  const msg = { t: 'lobby', names: net.lobby.map(l => l.name), seats: net.seats };
+  const msg = { t: 'lobby', names: net.lobby.map(l => l.name), seats: net.seats, types: chosenTypes() };
   for (const c of net.conns) if (c.open) c.send(msg);
 }
 function renderLobby() {
@@ -1048,7 +1279,7 @@ function startOnline() {
   const names = ['Bot Myrtille', 'Bot Noisette', 'Bot Sureau', 'Bot Mélisse', 'Bot Ortie'];
   const players = [];
   for (let i = 0; i < n; i++) players.push(net.lobby[i] ? { name: net.lobby[i].name } : { name: names[i % 5], bot: true });
-  S = newGame(players); sel = null;
+  S = newGame(players, { objTypes: chosenTypes() }); sel = null;
   hostChat(null, 'La partie commence !');
   changed();
 }
@@ -1064,7 +1295,10 @@ function joinOnline(code) {
     c.on('open', () => c.send({ t: 'join', name: myName(), tok: token() }));
     c.on('data', d => {
       if (d.t === 'welcome') { me = d.seat; $('#joinstate').textContent = 'Connecté ! En attente du lancement par l’hôte…'; }
-      if (d.t === 'lobby') $('#joinlist').innerHTML = d.names.map(n => '<li>🙂 ' + esc(n) + '</li>').join('') + (d.seats > d.names.length ? `<li>🤖 <i>+ ${d.seats - d.names.length} bot(s)</i></li>` : '');
+      if (d.t === 'lobby') {
+        $('#joinlist').innerHTML = d.names.map(n => '<li>🙂 ' + esc(n) + '</li>').join('') + (d.seats > d.names.length ? `<li>🤖 <i>+ ${d.seats - d.names.length} bot(s)</i></li>` : '');
+        if (d.types) $('#jointypes').innerHTML = '<b>Objectifs choisis par l’hôte :</b><ul>' + OBJTYPES.filter(t => d.types.includes(t.k)).map(t => '<li>' + esc(t.name) + '</li>').join('') + '</ul>';
+      }
       if (d.t === 'state') { S = d.S; render(); }
       if (d.t === 'err') { toast(d.m); render(); }
       if (d.t === 'full') { $('#joinstate').textContent = d.why; }
@@ -1110,10 +1344,38 @@ async function sendNote() {
   toast(sent ? 'Instruction envoyée !' : 'Instruction gardée sur cet appareil.');
 }
 
+// ---------- choix des objectifs de la partie
+function chosenTypes() {
+  const boxes = [...document.querySelectorAll('#objchoice input[type=checkbox]')];
+  return boxes.filter(b => b.checked).map(b => b.value);
+}
+function renderObjChoice() {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('sv_types') || 'null'); } catch (e) { }
+  const on = new Set(saved && saved.length ? saved : DEFAULT_TYPES);
+  const fams = ['items', 'surtuile', 'terrain', 'chemin', 'defi', 'divers'];
+  $('#objchoice').innerHTML = fams.map(f => {
+    const ts = OBJTYPES.filter(t => FAMILY[t.k] === f);
+    if (!ts.length) return '';
+    return `<fieldset style="--fam:${FAMCOL[f]}"><legend>${FAMNAME[f]}</legend>${ts.map(t => `<label><input type="checkbox" value="${t.k}" ${on.has(t.k) ? 'checked' : ''}> ${esc(t.name)}${t.nouveau ? ' <em class="new">nouveau</em>' : ''}</label>`).join('')}</fieldset>`;
+  }).join('');
+  updateObjCount();
+}
+function updateObjCount() {
+  const n = chosenTypes().length;
+  try { localStorage.setItem('sv_types', JSON.stringify(chosenTypes())); } catch (e) { }
+  $('#objcount').textContent = n ? n + ' type' + (n > 1 ? 's' : '') + ' choisi' + (n > 1 ? 's' : '') + ' → ' + Math.floor(125 / n) + (125 % n ? ' ou ' + (Math.floor(125 / n) + 1) : '') + ' faces objectif chacun' : 'Choisissez au moins un type d’objectif.';
+  $('#playlocal').disabled = $('#start').disabled = !n;
+  if (role === 'host' && net.peer) broadcastLobby();
+}
+
 // ---------- démarrage
 window.addEventListener('DOMContentLoaded', () => {
   document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute"><defs><clipPath id="hexclip"><polygon points="${HEXPTS}"/></clipPath>${DATA.defs}</defs></svg>`);
   try { $('#name').value = localStorage.getItem('sv_name') || ''; } catch (e) { }
+  renderObjChoice();
+  $('#objchoice').addEventListener('change', updateObjCount);
+  $('#objall').onclick = () => { document.querySelectorAll('#objchoice input').forEach(b => b.checked = DEFAULT_TYPES.includes(b.value)); updateObjCount(); };
+  $('#objnone').onclick = () => { document.querySelectorAll('#objchoice input').forEach(b => b.checked = false); updateObjCount(); };
   $('#playlocal').onclick = startLocal;
   $('#host').onclick = hostOnline;
   $('#join').onclick = () => { const c = $('#joincode').value.trim(); if (c) joinOnline(c); };
